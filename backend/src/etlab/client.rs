@@ -247,6 +247,16 @@ pub async fn sync_student_data(req: SyncRequest) -> Result<SyncResponse, AppErro
         &subject_name_map,
     )?;
 
+    tracing::info!(
+        subjects = subjects.len(),
+        timetable_days = timetable.len(),
+        timetable_mon_slots = timetable.first().map(|d| d.slots.len()).unwrap_or(0),
+        cal_month = calendar.month,
+        cal_year = calendar.year,
+        cal_days = calendar.days.len(),
+        "Etlab sync parsed"
+    );
+
     Ok(SyncResponse {
         student_name: student_name.unwrap_or_else(|| "Student".into()),
         current_semester: active_semester,
