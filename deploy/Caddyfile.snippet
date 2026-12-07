@@ -1,0 +1,16 @@
+# Append this block to /opt/mailserver/Caddyfile on xeops-a1-2, then run:
+#   docker exec caddy caddy reload --config /etc/caddy/Caddyfile
+
+at-sim.xeops.in {
+	encode gzip zstd
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	reverse_proxy at-sim:3000
+}

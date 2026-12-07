@@ -1,0 +1,283 @@
+<script lang="ts">
+  import AttendanceCalendar from "./components/AttendanceCalendar.svelte";
+  import LoginScreen from "./components/LoginScreen.svelte";
+  import SubjectSummary from "./components/SubjectSummary.svelte";
+  import TopBar from "./components/TopBar.svelte";
+  import { fetchCalendarMonth, syncAttendance } from "./lib/api";
+  import {
+    computeSimulatedSubjects,
+    daysInMonth,
+    formatDateStr,
+    type WeekdayName
+  } from "./lib/simulator";
+  import {
+    clearCredentials,
+    clearSnapshot,
+    loadCachedCalendars,
+    loadCredentials,
+    loadSnapshot,
+    monthKey,
+    saveCachedCalendar,
+    saveCredentials,
+    saveSnapshot
+  } from "./lib/storage";
+  import type { CalendarGrid, SavedCredentials, SyncResponse } from "./lib/types";
+
+  const savedCreds = loadCredentials();
+  const initialSnapshot = loadSnapshot();
+
+  let credentials = $state<SavedCredentials | null>(savedCreds);
+  let data = $state<SyncResponse | null>(initialSnapshot);
+  let cachedCalendars = $state<Record<string, CalendarGrid>>(loadCachedCalendars());
+
+  let loading = $state(false);
+  let loadingMonth = $state(false);
+  let error = $state<string | null>(null);
+
+  let selectedYear = $state(initialSnapshot?.calendar.year ?? new Date().getFullYear());
+  let selectedMonth = $state(initialSnapshot?.calendar.month ?? new Date().getMonth() + 1);
+
+  let simulateMode = $state(false);
+  let simulatedMap = $state<Record<string, { code: string | null; name: string | null }>>({});
+  let saturdayOverrides = $state<Record<string, WeekdayName>>({});
+
+  $effect(() => {
+    if (initialSnapshot && initialSnapshot.calendar) {
+      saveCachedCalendar(initialSnapshot.calendar);
+      cachedCalendars = loadCachedCalendars();
+    }
+  });
+
+  const activeCalendarGrid = $derived.by(() => {
+    if (!data) return null;
+    const key = monthKey(data.current_semester, selectedYear, selectedMonth);
+    if (cachedCalendars[key]) return cachedCalendars[key];
+    if (
+      data.calendar.year === selectedYear &&
+      data.calendar.month === selectedMonth
+    ) {
+      return data.calendar;
+    }
+    return null;
+  });
+
+  const simulatedSubjects = $derived(
+    data ? computeSimulatedSubjects(data.subjects, simulatedMap) : []
+  );
+
+  const simulatedTotalAdded = $derived(Object.keys(simulatedMap).length);
+
+  async function handleLogin(username: string, password: string, remember: boolean) {
+    loading = true;
+    error = null;
+    try {
+      const res = await syncAttendance({ username, password });
+      credentials = { username, password };
+      if (remember) {
+        saveCredentials({ username, password });
+      } else {
+        clearCredentials();
+      }
+      data = res;
+      saveSnapshot(res);
+      saveCachedCalendar(res.calendar);
+      cachedCalendars = loadCachedCalendars();
+      selectedYear = res.calendar.year;
+      selectedMonth = res.calendar.month;
+      resetSimulation();
+    } catch (err) {
+      error = err instanceof Error ? err.message : "Failed to sign in";
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function handleSync(semester?: string) {
+    if (!credentials) {
+      data = null;
+      return;
+    }
+    loading = true;
+    error = null;
+    try {
+      const res = await syncAttendance({
+        username: credentials.username,
+        password: credentials.password,
+        semester
+      });
+      data = res;
+      saveSnapshot(res);
+      saveCachedCalendar(res.calendar);
+      cachedCalendars = loadCachedCalendars();
+      selectedYear = res.calendar.year;
+      selectedMonth = res.calendar.month;
+      resetSimulation();
+    } catch (err) {
+      error = err instanceof Error ? err.message : "Sync failed";
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function handleChangeMonthYear(year: number, month: number) {
+    selectedYear = year;
+    selectedMonth = month;
+    if (!data || !credentials) return;
+
+    const key = monthKey(data.current_semester, year, month);
+    if (cachedCalendars[key]) return;
+
+    const inEtlabMonths = data.available_months.some((m) => Number(m.value) === month);
+    const inEtlabYears = data.available_years.some((y) => Number(y.value) === year);
+    if (!inEtlabMonths || !inEtlabYears) return;
+
+    loadingMonth = true;
+    try {
+      const grid = await fetchCalendarMonth({
+        username: credentials.username,
+        password: credentials.password,
+        semester: data.current_semester,
+        month: String(month),
+        year: String(year)
+      });
+      saveCachedCalendar(grid);
+      cachedCalendars = loadCachedCalendars();
+    } catch {
+      // Fall back to timetable prediction if Etlab doesn't serve that month
+    } finally {
+      loadingMonth = false;
+    }
+  }
+
+  function resetSimulation() {
+    simulateMode = false;
+    simulatedMap = {};
+    saturdayOverrides = {};
+  }
+
+  function handleToggleSimulate() {
+    if (simulateMode) {
+      resetSimulation();
+    } else {
+      simulateMode = true;
+    }
+  }
+
+  function handleSetSimulatedCells(
+    updates: Array<{ key: string; code: string | null; name: string | null; active: boolean }>
+  ) {
+    const next = { ...simulatedMap };
+    for (const u of updates) {
+      if (u.active) {
+        next[u.key] = { code: u.code, name: u.name };
+      } else {
+        delete next[u.key];
+      }
+    }
+    simulatedMap = next;
+  }
+
+  async function handleApplyWeekdayFullDay(
+    dateStr: string,
+    weekday: WeekdayName,
+    isSaturday: boolean
+  ) {
+    if (!data) return;
+    const [y, m, d] = dateStr.split("-").map(Number);
+    if (d < 1 || d > daysInMonth(y, m)) return;
+
+    await handleChangeMonthYear(y, m);
+
+    if (isSaturday) {
+      saturdayOverrides = { ...saturdayOverrides, [dateStr]: weekday };
+    }
+
+    const ttDay = data.timetable.find((t) => t.day.toLowerCase() === weekday.toLowerCase());
+    if (!ttDay) return;
+
+    const grid = activeCalendarGrid;
+    const etlabDay = grid?.days.find((gd) => gd.day === d);
+    const next = { ...simulatedMap };
+
+    for (const slot of ttDay.slots) {
+      if (slot.kind === "Free") continue;
+      const etlabCell = etlabDay?.cells.find((c) => c.period === slot.period);
+      const alreadyMarked =
+        etlabCell !== undefined &&
+        etlabCell.status !== "Empty" &&
+        etlabCell.status !== "Holiday";
+      if (alreadyMarked) continue;
+
+      const key = `${formatDateStr(y, m, d)}:${slot.period}`;
+      next[key] = { code: slot.subject_code, name: slot.subject_name };
+    }
+
+    simulatedMap = next;
+  }
+
+  function handleLogout() {
+    clearSnapshot();
+    data = null;
+    resetSimulation();
+  }
+</script>
+
+{#if !data}
+  <LoginScreen
+    initialUsername={savedCreds?.username ?? ""}
+    initialPassword={savedCreds?.password ?? ""}
+    initialRemember={Boolean(savedCreds)}
+    {loading}
+    {error}
+    onSubmit={handleLogin}
+  />
+{:else}
+  <div class="min-h-screen bg-[#f8f8f7]">
+    <TopBar
+      studentName={data.student_name}
+      semesters={data.semesters}
+      currentSemester={data.current_semester}
+      syncing={loading}
+      onSelectSemester={(sem) => handleSync(sem)}
+      onSync={() => handleSync(data?.current_semester)}
+      onLogout={handleLogout}
+    />
+
+    <main class="mx-auto max-w-7xl px-4 sm:px-6 py-6 space-y-8">
+      {#if error}
+        <div
+          role="alert"
+          class="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-4 py-2.5 text-sm text-[#991b1b]"
+        >
+          {error}
+        </div>
+      {/if}
+
+      <SubjectSummary
+        subjects={simulatedSubjects}
+        overallAttended={data.overall_attended}
+        overallTotal={data.overall_total}
+        dutyLeaveCount={data.duty_leave_count}
+        {simulatedTotalAdded}
+        {simulateMode}
+      />
+
+      <AttendanceCalendar
+        {selectedYear}
+        {selectedMonth}
+        availableMonths={data.available_months}
+        availableYears={data.available_years}
+        calendarGrid={activeCalendarGrid}
+        timetable={data.timetable}
+        {loadingMonth}
+        {simulateMode}
+        {simulatedMap}
+        {saturdayOverrides}
+        onChangeMonthYear={handleChangeMonthYear}
+        onToggleSimulate={handleToggleSimulate}
+        onSetSimulatedCells={handleSetSimulatedCells}
+        onApplyWeekdayFullDay={handleApplyWeekdayFullDay}
+      />
+    </main>
+  </div>
+{/if}

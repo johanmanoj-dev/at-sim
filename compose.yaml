@@ -1,0 +1,19 @@
+services:
+  at-sim:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: at-sim
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      - PORT=3000
+      - FRONTEND_DIST=/app/dist
+      - RUST_LOG=at_sim_backend=info,tower_http=info
+    networks:
+      - mailserver_mail_net
+
+networks:
+  mailserver_mail_net:
+    external: true
