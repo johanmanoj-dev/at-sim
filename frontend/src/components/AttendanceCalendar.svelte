@@ -9,7 +9,7 @@
     type DisplayCell,
     type WeekdayName
   } from "../lib/simulator";
-  import type { CalendarGrid, SelectOption, TimetableDay } from "../lib/types";
+  import type { CalendarGrid, SelectOption, SubjectAttendance, TimetableDay } from "../lib/types";
 
   interface Props {
     selectedYear: number;
@@ -18,6 +18,7 @@
     availableYears: SelectOption[];
     calendarGrid: CalendarGrid | null;
     timetable: TimetableDay[];
+    subjects: SubjectAttendance[];
     loadingMonth: boolean;
     simulateMode: boolean;
     simulatedMap: Record<string, { code: string | null; name: string | null }>;
@@ -37,6 +38,7 @@
     availableYears,
     calendarGrid,
     timetable,
+    subjects,
     loadingMonth,
     simulateMode,
     simulatedMap,
@@ -105,7 +107,8 @@
       calendarGrid,
       timetable,
       simulatedMap,
-      saturdayOverrides
+      saturdayOverrides,
+      subjects
     )
   );
 
@@ -548,25 +551,25 @@
                         onpointerdown={(e) => handleCellPointerDown(cell, e)}
                         title={cell.subjectName ?? cell.rawText}
                         style={simulateMode ? "touch-action: none;" : undefined}
-                        class="flex h-11 w-full items-center justify-center rounded border px-1.5 text-center text-[11px] leading-tight transition-colors duration-100 {cellClasses(cell)} {!simulateMode
+                        class="flex min-h-12 w-full items-center justify-center rounded border px-1.5 py-1 text-center text-[11px] leading-tight transition-colors duration-100 {cellClasses(cell)} {!simulateMode
                           ? 'cursor-default'
                           : ''}"
                       >
-                        <span class="line-clamp-2">
+                        <span class="line-clamp-3">
                           {shortSubjectLabel(cell.subjectCode, cell.subjectName)}
                         </span>
                       </button>
                     {:else if cell.status !== "Empty"}
                       <div
                         title={cell.subjectName ?? cell.rawText}
-                        class="flex h-11 w-full items-center justify-center rounded border px-1.5 text-center text-[11px] leading-tight {cellClasses(cell)}"
+                        class="flex min-h-12 w-full items-center justify-center rounded border px-1.5 py-1 text-center text-[11px] leading-tight {cellClasses(cell)}"
                       >
-                        <span class="line-clamp-2">
+                        <span class="line-clamp-3">
                           {shortSubjectLabel(cell.subjectCode, cell.subjectName)}
                         </span>
                       </div>
                     {:else}
-                      <div class="h-11 w-full rounded border border-[#f1f1ee] bg-[#fafaf9]"></div>
+                      <div class="h-12 w-full rounded border border-[#f1f1ee] bg-[#fafaf9]"></div>
                     {/if}
                   </td>
                 {/each}

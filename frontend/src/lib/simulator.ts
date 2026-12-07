@@ -96,10 +96,9 @@ export function ordinalDay(day: number): string {
 }
 
 export function shortSubjectLabel(code: string | null, name: string | null): string {
-  if (!name && !code) return "";
-  if (name && name.length <= 24) return name;
-  if (code) return code;
-  return name ?? "";
+  const cleaned = name?.trim();
+  if (cleaned) return cleaned;
+  return code?.trim() ?? "";
 }
 
 function findTimetableSlot(
@@ -121,8 +120,10 @@ export function buildDisplayMonth(
   etlabGrid: CalendarGrid | null,
   timetable: TimetableDay[],
   simulatedMap: Record<string, { code: string | null; name: string | null }>,
-  saturdayOverrides: Record<string, WeekdayName>
+  saturdayOverrides: Record<string, WeekdayName>,
+  subjects: SubjectAttendance[] = []
 ): DisplayDayRow[] {
+  const subjectNameByCode = new Map(subjects.map((s) => [s.code, s.name]));
   const totalDays = daysInMonth(year, month);
   const rows: DisplayDayRow[] = [];
 
@@ -170,6 +171,9 @@ export function buildDisplayMonth(
         etlabCell.status !== "Holiday";
 
       if (hasEtlabMarking && etlabCell) {
+        const resolvedName =
+          (etlabCell.subject_code ? subjectNameByCode.get(etlabCell.subject_code) : undefined) ??
+          etlabCell.subject_name;
         cells.push({
           key,
           period,
@@ -178,7 +182,7 @@ export function buildDisplayMonth(
           isSimulatedAbsent: false,
           isInteractive: false,
           subjectCode: etlabCell.subject_code,
-          subjectName: etlabCell.subject_name,
+          subjectName: resolvedName,
           rawText: etlabCell.raw_text
         });
         continue;
@@ -202,6 +206,9 @@ export function buildDisplayMonth(
       }
 
       const isSim = Boolean(simulatedMap[key]);
+      const resolvedName =
+        (ttSlot.subject_code ? subjectNameByCode.get(ttSlot.subject_code) : undefined) ??
+        ttSlot.subject_name;
       cells.push({
         key,
         period,
@@ -210,7 +217,7 @@ export function buildDisplayMonth(
         isSimulatedAbsent: isSim,
         isInteractive: true,
         subjectCode: ttSlot.subject_code,
-        subjectName: ttSlot.subject_name,
+        subjectName: resolvedName,
         rawText: ttSlot.raw_text
       });
     }

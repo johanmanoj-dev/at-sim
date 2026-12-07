@@ -294,6 +294,7 @@
         availableYears={data.available_years}
         calendarGrid={activeCalendarGrid}
         timetable={data.timetable}
+        subjects={data.subjects}
         {loadingMonth}
         {simulateMode}
         {simulatedMap}
