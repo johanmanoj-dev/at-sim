@@ -73,13 +73,94 @@
   const simulatedTotalAdded = $derived(Object.keys(simulatedMap).length);
 
   async function handleLogin(username: string, password: string, remember: boolean) {
-    loading = true;
     error = null;
+    const cachedOwner = loadSnapshotOwner();
+    const cachedSnap = cachedOwner === username ? loadSnapshot() : null;
+
+    if (cachedOwner && cachedOwner !== username) {
+      clearSnapshot();
+      cachedCalendars = {};
+    }
+
+    if (cachedSnap) {
+      activeOwner = username;
+      credentials = { username, password };
+      if (remember) {
+        savedCreds = { username, password };
+        saveCredentials({ username, password });
+      } else {
+        savedCreds = null;
+        clearCredentials();
+      }
+
+      data = cachedSnap;
+      saveCachedCalendar(cachedSnap.calendar, username);
+      cachedCalendars = loadCachedCalendars();
+      selectedYear = cachedSnap.calendar.year;
+      selectedMonth = cachedSnap.calendar.month;
+      resetSimulation();
+
+      // Refresh in background while the user immediately sees the cached view
+      loading = true;
+      const canQuick = cachedSnap.timetable.length > 0;
+      try {
+        const res = await syncAttendance({
+          username,
+          password,
+          semester: cachedSnap.current_semester,
+          session_token: cachedSnap.session_token ?? undefined,
+          quick: canQuick
+        });
+        let merged = res;
+        if (canQuick && res.timetable.length === 0) {
+          const prevMetaByCode = new Map(
+            cachedSnap.subjects.map((s, idx) => [s.code, { s, idx }])
+          );
+          const mergedSubjects = res.subjects.map((s) => {
+            const old = prevMetaByCode.get(s.code)?.s;
+            return old
+              ? { ...s, name: old.name, subject_type: old.subject_type, teacher: old.teacher }
+              : s;
+          });
+          mergedSubjects.sort((a, b) => {
+            const ia = prevMetaByCode.get(a.code)?.idx ?? Number.MAX_SAFE_INTEGER;
+            const ib = prevMetaByCode.get(b.code)?.idx ?? Number.MAX_SAFE_INTEGER;
+            return ia - ib;
+          });
+          merged = {
+            ...res,
+            subjects: mergedSubjects,
+            timetable: cachedSnap.timetable
+          };
+        }
+        data = merged;
+        saveSnapshot(merged, username);
+        saveCachedCalendar(merged.calendar, username);
+        cachedCalendars = loadCachedCalendars();
+        selectedYear = merged.calendar.year;
+        selectedMonth = merged.calendar.month;
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          clearCredentials();
+          clearSnapshot();
+          savedCreds = null;
+          credentials = null;
+          activeOwner = null;
+          cachedCalendars = {};
+          data = null;
+          error = err.message;
+        } else {
+          error = err instanceof Error ? err.message : "Background refresh failed";
+        }
+      } finally {
+        loading = false;
+      }
+      return;
+    }
+
+    loading = true;
     try {
       const res = await syncAttendance({ username, password });
-      if (activeOwner && activeOwner !== username) {
-        clearSnapshot();
-      }
       activeOwner = username;
       credentials = { username, password };
       if (remember) {
@@ -268,11 +349,8 @@
 
   function handleLogout() {
     clearCredentials();
-    clearSnapshot();
     savedCreds = null;
     credentials = null;
-    activeOwner = null;
-    cachedCalendars = {};
     data = null;
     error = null;
     resetSimulation();
