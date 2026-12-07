@@ -18,6 +18,11 @@ fn clean_ws(input: &str) -> String {
     input.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+fn el_text(el: ElementRef<'_>) -> String {
+    let joined = el.text().collect::<Vec<_>>().join(" ");
+    clean_ws(&joined)
+}
+
 fn code_name_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"^([A-Z0-9]{4,16})\s*-\s*(.+)$").expect("valid regex"))
@@ -314,7 +319,7 @@ pub fn parse_timetable(html: &str) -> Result<(Vec<String>, Vec<TimetableDay>), A
 
     let header_cells: Vec<String> = rows[0]
         .select(&sel("th, td"))
-        .map(|c| clean_ws(&c.text().collect::<String>()))
+        .map(el_text)
         .collect();
 
     // Only keep Periods 1..=7 (9:00 AM to 4:30 PM); ignore remedial hours Period 8+
@@ -347,21 +352,28 @@ pub fn parse_timetable(html: &str) -> Result<(Vec<String>, Vec<TimetableDay>), A
             continue;
         }
 
-        let day_raw = clean_ws(&cells[0].text().collect::<String>());
-        let weekday = day_raw.split_whitespace().next().unwrap_or("");
-        if !matches!(
-            weekday,
-            "Monday" | "Tuesday" | "Wednesday" | "Thursday" | "Friday"
-        ) {
+        let day_raw = el_text(cells[0]);
+        let day_low = day_raw.to_lowercase();
+        let weekday = if day_low.starts_with("monday") {
+            "Monday"
+        } else if day_low.starts_with("tuesday") {
+            "Tuesday"
+        } else if day_low.starts_with("wednesday") {
+            "Wednesday"
+        } else if day_low.starts_with("thursday") {
+            "Thursday"
+        } else if day_low.starts_with("friday") {
+            "Friday"
+        } else {
             continue;
-        }
+        };
 
         let mut slots = Vec::new();
         for &(col_idx, p_num, ref time_range) in &period_headers {
             let Some(cell) = cells.get(col_idx) else {
                 continue;
             };
-            let raw_text = clean_ws(&cell.text().collect::<String>());
+            let raw_text = el_text(*cell);
             let classes: Vec<&str> = cell.value().classes().collect();
             let low = raw_text.to_lowercase();
 
@@ -485,7 +497,7 @@ pub fn parse_calendar_grid(
                     CellStatus::Empty
                 };
 
-                let raw_text = clean_ws(&cell.text().collect::<String>());
+                let raw_text = el_text(*cell);
                 let (subject_code, subject_name) = if raw_text.is_empty() {
                     (None, None)
                 } else if let Some(caps) = code_name_re().captures(&raw_text) {
