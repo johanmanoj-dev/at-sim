@@ -52,7 +52,7 @@ async fn login(client: &Client, username: &str, password: &str) -> Result<String
         .send()
         .await?;
 
-    let final_url = post_resp.url().to_string();
+    let final_url = post_resp.uri().to_string();
     let body = post_resp.text().await?;
 
     if final_url.contains("/user/login") {
