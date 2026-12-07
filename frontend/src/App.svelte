@@ -170,7 +170,7 @@
       if (loginAttemptId === currentAttempt && loading && !data) {
         showLoadingShell = true;
       }
-    }, 4000);
+    }, 2500);
 
     try {
       const res = await syncAttendance({ username, password });
