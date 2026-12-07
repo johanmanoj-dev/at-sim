@@ -69,6 +69,15 @@
     return ["P1", "P2", "P3", "P4", "P5", "P6", "P7"];
   });
 
+  function compactPeriodLabel(idx: number): string {
+    const raw = periodHeaders[idx] ?? `P${idx + 1}`;
+    const m = raw.match(/^(P\d+)\s*\(([^)]+)\)/);
+    if (!m) return raw;
+    // "09:00 AM-09:55 AM" -> "P1 · 9:00"
+    const start = m[2].split("-")[0]?.trim().replace(/\s*(AM|PM)$/i, "").replace(/^0/, "") ?? "";
+    return start ? `${m[1]} · ${start}` : m[1];
+  }
+
   const yearOptions = $derived.by(() => {
     const set = new Set<number>([selectedYear, new Date().getFullYear()]);
     for (const y of availableYears) {
@@ -227,7 +236,7 @@
 
 <svelte:window onpointermove={handleGridPointerMove} onpointerup={stopDragging} onpointercancel={stopDragging} />
 
-<section aria-labelledby="calendar-heading" class="space-y-4">
+<section aria-labelledby="calendar-heading" class="space-y-3 sm:space-y-4">
   <!-- Toolbar -->
   <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
     <div>
@@ -241,68 +250,70 @@
       </p>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2">
-      <!-- Month & Year selectors -->
-      <select
-        aria-label="Month"
-        value={selectedMonth}
-        disabled={loadingMonth}
-        onchange={(e) => onChangeMonthYear(selectedYear, Number((e.currentTarget as HTMLSelectElement).value))}
-        class="rounded-lg border border-[#e4e4e7] bg-white px-2.5 py-1.5 text-sm font-medium text-[#18181b] focus:border-[#2563eb] focus:outline-none"
-      >
-        {#each monthOptions as opt (opt.value)}
-          <option value={opt.value}>{opt.label}</option>
-        {/each}
-      </select>
+    <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      <!-- Month, Year & Simulate button row -->
+      <div class="flex items-center gap-2">
+        <select
+          aria-label="Month"
+          value={selectedMonth}
+          disabled={loadingMonth}
+          onchange={(e) => onChangeMonthYear(selectedYear, Number((e.currentTarget as HTMLSelectElement).value))}
+          class="min-w-0 flex-1 sm:flex-none rounded-lg border border-[#e4e4e7] bg-white px-2.5 py-2 sm:py-1.5 text-sm font-medium text-[#18181b] focus:border-[#2563eb] focus:outline-none"
+        >
+          {#each monthOptions as opt (opt.value)}
+            <option value={opt.value}>{opt.label}</option>
+          {/each}
+        </select>
 
-      <select
-        aria-label="Year"
-        value={selectedYear}
-        disabled={loadingMonth}
-        onchange={(e) => onChangeMonthYear(Number((e.currentTarget as HTMLSelectElement).value), selectedMonth)}
-        class="rounded-lg border border-[#e4e4e7] bg-white px-2.5 py-1.5 text-sm font-medium text-[#18181b] tabular-nums focus:border-[#2563eb] focus:outline-none"
-      >
-        {#each yearOptions as yr (yr)}
-          <option value={yr}>{yr}</option>
-        {/each}
-      </select>
+        <select
+          aria-label="Year"
+          value={selectedYear}
+          disabled={loadingMonth}
+          onchange={(e) => onChangeMonthYear(Number((e.currentTarget as HTMLSelectElement).value), selectedMonth)}
+          class="rounded-lg border border-[#e4e4e7] bg-white px-2.5 py-2 sm:py-1.5 text-sm font-medium text-[#18181b] tabular-nums focus:border-[#2563eb] focus:outline-none"
+        >
+          {#each yearOptions as yr (yr)}
+            <option value={yr}>{yr}</option>
+          {/each}
+        </select>
+
+        <button
+          type="button"
+          onclick={() => {
+            dateNotice = null;
+            onToggleSimulate();
+          }}
+          class="shrink-0 inline-flex items-center justify-center rounded-lg px-3.5 py-2 sm:py-1.5 text-sm font-medium transition-colors duration-150 {simulateMode
+            ? 'bg-[#18181b] text-white hover:bg-[#27272a]'
+            : 'bg-[#2563eb] text-white hover:bg-[#1d4ed8]'}"
+        >
+          {#if simulateMode}
+            Reset{simulatedCount > 0 ? ` (${simulatedCount})` : ""}
+          {:else}
+            Simulate
+          {/if}
+        </button>
+      </div>
 
       {#if simulateMode}
         <!-- Inline Date Picker for full-day simulation -->
-        <div class="flex items-center gap-1.5 rounded-lg border border-[#e4e4e7] bg-white px-2 py-1">
+        <div class="flex items-center justify-between gap-2 rounded-lg border border-[#e4e4e7] bg-white px-2.5 py-1.5 sm:py-1">
           <input
             aria-label="Simulate full day by date"
             type="date"
             bind:value={pickedDate}
-            class="bg-transparent text-xs font-medium text-[#18181b] focus:outline-none tabular-nums"
+            class="min-w-0 flex-1 bg-transparent text-xs font-medium text-[#18181b] focus:outline-none tabular-nums"
           />
           <button
             type="button"
             onclick={handleApplyPickedDate}
             disabled={!pickedDate}
-            class="rounded-md bg-[#f1f1ee] px-2 py-1 text-xs font-medium text-[#18181b] hover:bg-[#e4e4e7] disabled:opacity-40"
+            class="shrink-0 rounded-md bg-[#f1f1ee] px-2.5 py-1 text-xs font-medium text-[#18181b] hover:bg-[#e4e4e7] disabled:opacity-40"
           >
             Apply Day
           </button>
         </div>
       {/if}
-
-      <button
-        type="button"
-        onclick={() => {
-          dateNotice = null;
-          onToggleSimulate();
-        }}
-        class="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors duration-150 {simulateMode
-          ? 'bg-[#18181b] text-white hover:bg-[#27272a]'
-          : 'bg-[#2563eb] text-white hover:bg-[#1d4ed8]'}"
-      >
-        {#if simulateMode}
-          Reset & Exit Simulate{simulatedCount > 0 ? ` (${simulatedCount})` : ""}
-        {:else}
-          Simulate
-        {/if}
-      </button>
     </div>
   </div>
 
@@ -317,7 +328,7 @@
         <button
           type="button"
           onclick={() => (dateNotice = null)}
-          class="text-xs font-medium underline"
+          class="shrink-0 text-xs font-medium underline"
         >
           Dismiss
         </button>
@@ -373,7 +384,7 @@
     </div>
     <div class="flex items-center gap-1.5">
       <span class="h-3 w-3 rounded-sm border border-dashed border-[#d4d4d8] bg-[#f4f4f5]"></span>
-      <span>Predicted (Timetable)</span>
+      <span>Predicted</span>
     </div>
     {#if simulateMode}
       <div class="flex items-center gap-1.5">
@@ -383,9 +394,91 @@
     {/if}
   </div>
 
-  <!-- Calendar Grid -->
+  <!-- Mobile Day-by-Day Stack (< md): zero horizontal scroll, full subject readability, touch slide works cleanly -->
+  <div class="md:hidden overflow-hidden rounded-xl border border-[#e4e4e7] bg-white divide-y divide-[#e4e4e7] {simulateMode ? 'select-none' : ''}">
+    {#if loadingMonth}
+      <div class="bg-[#f8f8f7] px-3.5 py-2 text-xs text-[#52525b]">
+        Loading {MONTH_NAMES[selectedMonth - 1]} {selectedYear} from Etlab…
+      </div>
+    {/if}
+
+    {#each displayRows as row (row.dateStr)}
+      {#if row.isHoliday || row.isWeekendBlank}
+        <div class="flex items-center justify-between bg-[#fafaf9] px-3.5 py-2 text-xs text-[#a1a1aa] tabular-nums">
+          <span class="font-medium {row.isSunday ? 'text-[#dc2626]/60' : ''}">
+            {ordinalDay(row.day)} {row.weekday.slice(0, 3)}
+          </span>
+          <span>{row.isHoliday ? "Holiday" : "Off"}</span>
+        </div>
+      {:else}
+        <div class="px-3 py-2.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <div class="flex items-baseline gap-1.5 tabular-nums">
+              <span class="text-sm font-semibold text-[#18181b]">{ordinalDay(row.day)}</span>
+              <span class="text-xs text-[#71717a]">{row.weekday}</span>
+            </div>
+            {#if simulateMode && row.cells.some((c) => c.isInteractive)}
+              {@const interactive = row.cells.filter((c) => c.isInteractive)}
+              {@const allMarked = interactive.every((c) => c.isSimulatedAbsent)}
+              <button
+                type="button"
+                onclick={() => toggleWholeRow(row.day)}
+                class="rounded-md border border-[#e4e4e7] bg-[#f8f8f7] px-2 py-1 text-[11px] font-medium text-[#52525b] active:bg-[#e4e4e7]"
+              >
+                {allMarked ? "Clear day" : "Mark day absent"}
+              </button>
+            {/if}
+          </div>
+
+          <div class="grid grid-cols-2 gap-1.5">
+            {#each row.cells as cell, idx (cell.key)}
+              {#if cell.isInteractive}
+                <button
+                  type="button"
+                  data-sim-key={cell.key}
+                  data-sim-code={cell.subjectCode ?? ""}
+                  data-sim-name={cell.subjectName ?? ""}
+                  disabled={!simulateMode}
+                  onpointerdown={(e) => handleCellPointerDown(cell, e)}
+                  style={simulateMode ? "touch-action: none;" : undefined}
+                  class="flex flex-col items-start justify-between rounded-md border px-2.5 py-2 text-left transition-colors duration-100 min-h-[54px] {cellClasses(cell)}"
+                >
+                  <span class="text-[10px] font-medium opacity-75 tabular-nums">
+                    {compactPeriodLabel(idx)}
+                  </span>
+                  <span class="mt-0.5 text-xs leading-snug line-clamp-2 w-full">
+                    {cell.subjectName ?? cell.subjectCode ?? ""}
+                  </span>
+                </button>
+              {:else if cell.status !== "Empty"}
+                <div
+                  class="flex flex-col items-start justify-between rounded-md border px-2.5 py-2 text-left min-h-[54px] {cellClasses(cell)}"
+                >
+                  <span class="text-[10px] font-medium opacity-75 tabular-nums">
+                    {compactPeriodLabel(idx)}
+                  </span>
+                  <span class="mt-0.5 text-xs leading-snug line-clamp-2 w-full">
+                    {cell.subjectName ?? cell.subjectCode ?? cell.rawText}
+                  </span>
+                </div>
+              {:else}
+                <div class="flex flex-col items-start justify-between rounded-md border border-[#f1f1ee] bg-[#fafaf9] px-2.5 py-2 text-left min-h-[54px]">
+                  <span class="text-[10px] font-medium text-[#a1a1aa] tabular-nums">
+                    {compactPeriodLabel(idx)}
+                  </span>
+                  <span class="mt-0.5 text-[11px] text-[#a1a1aa]">Free</span>
+                </div>
+              {/if}
+            {/each}
+          </div>
+        </div>
+      {/if}
+    {/each}
+  </div>
+
+  <!-- Desktop Grid (>= md) -->
   <div
-    class="relative overflow-hidden rounded-xl border border-[#e4e4e7] bg-white {simulateMode
+    class="hidden md:block relative overflow-hidden rounded-xl border border-[#e4e4e7] bg-white {simulateMode
       ? 'select-none'
       : ''}"
   >
