@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use wreq::Client;
+use wreq::{redirect::Policy, Client};
 use wreq_util::Emulation;
 use url::Url;
 
@@ -18,6 +18,7 @@ const SUBJECTS_URL: &str = "https://sjcetpalai.etlab.in/ktuacademics/student/sub
 fn build_client() -> Result<Client, AppError> {
     Client::builder()
         .emulation(Emulation::Chrome131)
+        .redirect(Policy::limited(10))
         .cookie_store(true)
         .timeout(Duration::from_secs(20))
         .build()
@@ -52,8 +53,16 @@ async fn login(client: &Client, username: &str, password: &str) -> Result<String
         .send()
         .await?;
 
+    let post_status = post_resp.status();
     let final_url = post_resp.uri().to_string();
     let body = post_resp.text().await?;
+    tracing::info!(status = %post_status, final_url = %final_url, "Etlab login POST completed");
+
+    if !post_status.is_success() || body.contains("Just a moment...") {
+        return Err(AppError::Upstream(format!(
+            "Etlab login blocked or returned HTTP {post_status}"
+        )));
+    }
 
     if final_url.contains("/user/login") {
         let msg = parser::parse_login_error(&body)
