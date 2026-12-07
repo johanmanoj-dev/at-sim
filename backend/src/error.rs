@@ -43,8 +43,8 @@ impl IntoResponse for AppError {
     }
 }
 
-impl From<rquest::Error> for AppError {
-    fn from(err: rquest::Error) -> Self {
+impl From<wreq::Error> for AppError {
+    fn from(err: wreq::Error) -> Self {
         AppError::Upstream(err.to_string())
     }
 }

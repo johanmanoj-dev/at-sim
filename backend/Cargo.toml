@@ -7,8 +7,8 @@ edition = "2021"
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
 tower-http = { version = "0.6", features = ["fs", "cors", "trace", "compression-gzip"] }
-rquest = { version = "5", features = ["cookies"] }
-rquest-util = "2"
+wreq = { version = "0.16", features = ["cookies", "form"] }
+wreq-util = "0.2"
 scraper = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

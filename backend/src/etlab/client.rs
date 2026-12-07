@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use rquest::Client;
-use rquest_util::Emulation;
+use wreq::Client;
+use wreq_util::Emulation;
 use url::Url;
 
 use crate::error::AppError;
