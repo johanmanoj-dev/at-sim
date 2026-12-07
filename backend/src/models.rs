@@ -9,6 +9,8 @@ pub struct SyncRequest {
     pub semester: Option<String>,
     pub month: Option<String>,
     pub year: Option<String>,
+    pub session_token: Option<String>,
+    pub quick: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, TS)]
@@ -19,6 +21,7 @@ pub struct CalendarRequest {
     pub semester: String,
     pub month: String,
     pub year: String,
+    pub session_token: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -117,6 +120,7 @@ pub struct CalendarGrid {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SyncResponse {
+    pub session_token: Option<String>,
     pub student_name: String,
     pub current_semester: String,
     pub semesters: Vec<SelectOption>,

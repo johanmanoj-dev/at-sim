@@ -111,21 +111,52 @@
       data = null;
       return;
     }
+    const prev = data;
+    const canQuickSync = Boolean(
+      prev &&
+        prev.timetable.length > 0 &&
+        (!semester || semester === prev.current_semester)
+    );
+
     loading = true;
     error = null;
     try {
       const res = await syncAttendance({
         username: credentials.username,
         password: credentials.password,
-        semester
+        semester,
+        session_token: prev?.session_token ?? undefined,
+        quick: canQuickSync
       });
+
+      let merged = res;
+      if (canQuickSync && prev && res.timetable.length === 0) {
+        const prevMetaByCode = new Map(prev.subjects.map((s, idx) => [s.code, { s, idx }]));
+        const mergedSubjects = res.subjects.map((s) => {
+          const old = prevMetaByCode.get(s.code)?.s;
+          return old
+            ? { ...s, name: old.name, subject_type: old.subject_type, teacher: old.teacher }
+            : s;
+        });
+        mergedSubjects.sort((a, b) => {
+          const ia = prevMetaByCode.get(a.code)?.idx ?? Number.MAX_SAFE_INTEGER;
+          const ib = prevMetaByCode.get(b.code)?.idx ?? Number.MAX_SAFE_INTEGER;
+          return ia - ib;
+        });
+        merged = {
+          ...res,
+          subjects: mergedSubjects,
+          timetable: prev.timetable
+        };
+      }
+
       activeOwner = credentials.username;
-      data = res;
-      saveSnapshot(res, credentials.username);
-      saveCachedCalendar(res.calendar, credentials.username);
+      data = merged;
+      saveSnapshot(merged, credentials.username);
+      saveCachedCalendar(merged.calendar, credentials.username);
       cachedCalendars = loadCachedCalendars();
-      selectedYear = res.calendar.year;
-      selectedMonth = res.calendar.month;
+      selectedYear = merged.calendar.year;
+      selectedMonth = merged.calendar.month;
       resetSimulation();
     } catch (err) {
       error = err instanceof Error ? err.message : "Sync failed";
@@ -154,7 +185,8 @@
         password: credentials.password,
         semester: data.current_semester,
         month: String(month),
-        year: String(year)
+        year: String(year),
+        session_token: data.session_token ?? undefined
       });
       saveCachedCalendar(grid, owner);
       cachedCalendars = loadCachedCalendars();

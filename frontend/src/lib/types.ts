@@ -4,6 +4,8 @@ export interface SyncRequest {
   semester?: string;
   month?: string;
   year?: string;
+  session_token?: string;
+  quick?: boolean;
 }
 
 export interface CalendarRequest {
@@ -12,6 +14,7 @@ export interface CalendarRequest {
   semester: string;
   month: string;
   year: string;
+  session_token?: string;
 }
 
 export interface SelectOption {
@@ -82,6 +85,7 @@ export interface CalendarGrid {
 }
 
 export interface SyncResponse {
+  session_token?: string | null;
   student_name: string;
   current_semester: string;
   semesters: SelectOption[];
