@@ -54,7 +54,7 @@ fn resolve_url(base: &str, href: &str) -> Result<String, AppError> {
     Ok(joined.to_string())
 }
 
-async fn read_limited_text(mut resp: wreq::Response) -> Result<String, AppError> {
+async fn read_limited_text(resp: wreq::Response) -> Result<String, AppError> {
     if let Some(len) = resp.content_length() {
         if len > MAX_UPSTREAM_BODY_BYTES as u64 {
             return Err(AppError::Upstream(
@@ -63,16 +63,13 @@ async fn read_limited_text(mut resp: wreq::Response) -> Result<String, AppError>
         }
     }
 
-    let mut buf = Vec::new();
-    while let Some(chunk) = resp.chunk().await? {
-        if buf.len().saturating_add(chunk.len()) > MAX_UPSTREAM_BODY_BYTES {
-            return Err(AppError::Upstream(
-                "Etlab response exceeded maximum allowed size".into(),
-            ));
-        }
-        buf.extend_from_slice(&chunk);
+    let bytes = resp.bytes().await?;
+    if bytes.len() > MAX_UPSTREAM_BODY_BYTES {
+        return Err(AppError::Upstream(
+            "Etlab response exceeded maximum allowed size".into(),
+        ));
     }
-    Ok(String::from_utf8_lossy(&buf).into_owned())
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 enum RequestMethod {
