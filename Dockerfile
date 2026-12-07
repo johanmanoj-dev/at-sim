@@ -8,9 +8,8 @@ RUN npm install --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-# --- Stage 2: Prepare cargo-chef recipe ---
-FROM rust:1.85-bookworm AS chef
-RUN cargo install cargo-chef --locked
+# --- Stage 2: Prepare cargo-chef recipe (precompiled cargo-chef + latest Rust) ---
+FROM lukemathwalker/cargo-chef:latest-rust-1-bookworm AS chef
 WORKDIR /app/backend
 
 FROM chef AS planner
