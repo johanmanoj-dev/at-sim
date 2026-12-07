@@ -21,7 +21,7 @@ const MAX_REDIRECTS: usize = 10;
 fn build_client() -> Result<Client, AppError> {
     Client::builder()
         .emulation(Emulation::Chrome131)
-        .redirect(Policy::limited(0))
+        .redirect(Policy::none())
         .cookie_store(true)
         .timeout(Duration::from_secs(20))
         .build()
