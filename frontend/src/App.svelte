@@ -1,5 +1,6 @@
 <script lang="ts">
   import AttendanceCalendar from "./components/AttendanceCalendar.svelte";
+  import LoadingSkeleton from "./components/LoadingSkeleton.svelte";
   import LoginScreen from "./components/LoginScreen.svelte";
   import SubjectSummary from "./components/SubjectSummary.svelte";
   import TopBar from "./components/TopBar.svelte";
@@ -37,6 +38,9 @@
 
   let loading = $state(false);
   let loadingMonth = $state(false);
+  let pendingUsername = $state<string | null>(null);
+  let showLoadingShell = $state(false);
+  let loginAttemptId = 0;
   let error = $state<string | null>(null);
 
   let selectedYear = $state(initialSnapshot?.calendar.year ?? new Date().getFullYear());
@@ -158,9 +162,19 @@
       return;
     }
 
+    const currentAttempt = ++loginAttemptId;
     loading = true;
+    pendingUsername = username;
+    showLoadingShell = false;
+    const shellTimer = setTimeout(() => {
+      if (loginAttemptId === currentAttempt && loading && !data) {
+        showLoadingShell = true;
+      }
+    }, 4000);
+
     try {
       const res = await syncAttendance({ username, password });
+      if (loginAttemptId !== currentAttempt) return;
       activeOwner = username;
       credentials = { username, password };
       if (remember) {
@@ -178,9 +192,15 @@
       selectedMonth = res.calendar.month;
       resetSimulation();
     } catch (err) {
+      if (loginAttemptId !== currentAttempt) return;
       error = err instanceof Error ? err.message : "Failed to sign in";
     } finally {
-      loading = false;
+      clearTimeout(shellTimer);
+      if (loginAttemptId === currentAttempt) {
+        loading = false;
+        showLoadingShell = false;
+        pendingUsername = null;
+      }
     }
   }
 
@@ -355,9 +375,18 @@
     error = null;
     resetSimulation();
   }
+  function handleCancelPendingLogin() {
+    loginAttemptId++;
+    loading = false;
+    showLoadingShell = false;
+    pendingUsername = null;
+    error = null;
+  }
 </script>
 
-{#if !data}
+{#if !data && showLoadingShell && pendingUsername}
+  <LoadingSkeleton username={pendingUsername} onCancel={handleCancelPendingLogin} />
+{:else if !data}
   <LoginScreen
     initialUsername={savedCreds?.username ?? ""}
     initialPassword={savedCreds?.password ?? ""}
