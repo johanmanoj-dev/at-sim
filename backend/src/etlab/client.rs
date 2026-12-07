@@ -585,18 +585,17 @@ pub async fn fetch_calendar_month(
     let cached = get_cached_session(cache, req.session_token.as_deref(), &req.username).await;
     let used_cached = cached.is_some();
 
-    let client = match cached {
-        Some(s) => s.client,
+    let (client, cached_dl_url) = match cached {
+        Some(s) => (s.client, s.dl_url),
         None => {
             let c = build_client()?;
             login(&c, &req.username, &req.password).await?;
-            c
+            (c, None)
         }
     };
 
     match run_calendar_with_client(&client, &req, m_num, y_num).await {
         Ok(grid) => {
-            let dl_url = cached.as_ref().and_then(|s| s.dl_url.clone());
             store_cached_session(
                 cache,
                 if used_cached {
@@ -606,7 +605,7 @@ pub async fn fetch_calendar_month(
                 },
                 req.username.trim().to_string(),
                 client,
-                dl_url,
+                cached_dl_url,
             )
             .await;
             Ok(grid)
