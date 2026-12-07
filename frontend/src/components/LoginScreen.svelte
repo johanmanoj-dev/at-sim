@@ -11,7 +11,7 @@
   let {
     initialUsername = "",
     initialPassword = "",
-    initialRemember = true,
+    initialRemember = false,
     loading,
     error,
     onSubmit
@@ -19,12 +19,12 @@
 
   let username = $state("");
   let password = $state("");
-  let remember = $state(true);
+  let remember = $state(false);
   let showPassword = $state(false);
 
   $effect(() => {
-    if (!username && initialUsername) username = initialUsername;
-    if (!password && initialPassword) password = initialPassword;
+    username = initialUsername;
+    password = initialPassword;
     remember = initialRemember;
   });
 

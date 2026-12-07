@@ -3,8 +3,8 @@
 # --- Stage 1: Build Svelte 5 Frontend ---
 FROM node:22-alpine AS frontend-builder
 WORKDIR /app/frontend
-COPY frontend/package.json frontend/package-lock.json* ./
-RUN npm install --no-audit --no-fund
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
@@ -36,7 +36,9 @@ RUN cargo build --release --bin at-sim-backend
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 appuser \
+    && useradd --system --gid appuser --uid 10001 --no-create-home --shell /usr/sbin/nologin appuser
 
 WORKDIR /app
 COPY --from=builder /app/backend/target/release/at-sim-backend /app/at-sim-backend
@@ -45,5 +47,7 @@ COPY --from=frontend-builder /app/frontend/dist /app/dist
 ENV PORT=3000
 ENV FRONTEND_DIST=/app/dist
 EXPOSE 3000
+
+USER appuser
 
 CMD ["/app/at-sim-backend"]

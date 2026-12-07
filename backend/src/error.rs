@@ -18,6 +18,9 @@ pub enum AppError {
 
     #[error("Bad request: {0}")]
     BadRequest(String),
+
+    #[error("Too many requests: {0}")]
+    TooManyRequests(String),
 }
 
 #[derive(Serialize)]
@@ -30,6 +33,7 @@ impl IntoResponse for AppError {
         let status = match &self {
             AppError::Auth(_) => StatusCode::UNAUTHORIZED,
             AppError::BadRequest(_) => StatusCode::BAD_REQUEST,
+            AppError::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
             AppError::Upstream(_) => StatusCode::BAD_GATEWAY,
             AppError::Parse(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
@@ -45,6 +49,7 @@ impl IntoResponse for AppError {
 
 impl From<wreq::Error> for AppError {
     fn from(err: wreq::Error) -> Self {
-        AppError::Upstream(err.to_string())
+        tracing::error!(error = %err, "Etlab upstream HTTP error");
+        AppError::Upstream("Failed to communicate with Etlab portal".into())
     }
 }

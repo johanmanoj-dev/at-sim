@@ -285,8 +285,12 @@ pub fn parse_dutyleave_attendance(
 
     // Fallback sum if Total column wasn't parsed
     if overall_total == 0 && !subjects.is_empty() {
-        overall_attended = subjects.iter().map(|s| s.attended).sum();
-        overall_total = subjects.iter().map(|s| s.total).sum();
+        overall_attended = subjects
+            .iter()
+            .fold(0u32, |acc, s| acc.saturating_add(s.attended));
+        overall_total = subjects
+            .iter()
+            .fold(0u32, |acc, s| acc.saturating_add(s.total));
     }
 
     let overall_percentage = if overall_total > 0 {
@@ -328,12 +332,16 @@ pub fn parse_timetable(html: &str) -> Result<(Vec<String>, Vec<TimetableDay>), A
         let p_num = day_num_re()
             .captures(h)
             .and_then(|c| c[1].parse::<u8>().ok())
-            .unwrap_or(idx as u8);
+            .unwrap_or_else(|| u8::try_from(idx).unwrap_or(u8::MAX));
         if p_num > 7 {
             continue;
         }
         let time_range = if let (Some(start), Some(end)) = (h.find('['), h.find(']')) {
-            clean_ws(&h[start + 1..end])
+            if start < end {
+                clean_ws(&h[start + 1..end])
+            } else {
+                format!("Period {p_num}")
+            }
         } else {
             format!("Period {p_num}")
         };

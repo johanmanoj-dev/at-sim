@@ -3,7 +3,7 @@
   import LoginScreen from "./components/LoginScreen.svelte";
   import SubjectSummary from "./components/SubjectSummary.svelte";
   import TopBar from "./components/TopBar.svelte";
-  import { fetchCalendarMonth, syncAttendance } from "./lib/api";
+  import { ApiError, fetchCalendarMonth, syncAttendance } from "./lib/api";
   import {
     computeSimulatedSubjects,
     daysInMonth,
@@ -16,6 +16,7 @@
     loadCachedCalendars,
     loadCredentials,
     loadSnapshot,
+    loadSnapshotOwner,
     monthKey,
     saveCachedCalendar,
     saveCredentials,
@@ -23,10 +24,14 @@
   } from "./lib/storage";
   import type { CalendarGrid, SavedCredentials, SyncResponse } from "./lib/types";
 
-  const savedCreds = loadCredentials();
+  const initialCreds = loadCredentials();
+  let savedCreds = $state<SavedCredentials | null>(initialCreds);
   const initialSnapshot = loadSnapshot();
+  let activeOwner = $state<string | null>(
+    initialCreds?.username ?? loadSnapshotOwner()
+  );
 
-  let credentials = $state<SavedCredentials | null>(savedCreds);
+  let credentials = $state<SavedCredentials | null>(initialCreds);
   let data = $state<SyncResponse | null>(initialSnapshot);
   let cachedCalendars = $state<Record<string, CalendarGrid>>(loadCachedCalendars());
 
@@ -43,14 +48,14 @@
 
   $effect(() => {
     if (initialSnapshot && initialSnapshot.calendar) {
-      saveCachedCalendar(initialSnapshot.calendar);
+      saveCachedCalendar(initialSnapshot.calendar, activeOwner);
       cachedCalendars = loadCachedCalendars();
     }
   });
 
   const activeCalendarGrid = $derived.by(() => {
     if (!data) return null;
-    const key = monthKey(data.current_semester, selectedYear, selectedMonth);
+    const key = monthKey(data.current_semester, selectedYear, selectedMonth, activeOwner);
     if (cachedCalendars[key]) return cachedCalendars[key];
     if (
       data.calendar.year === selectedYear &&
@@ -72,15 +77,21 @@
     error = null;
     try {
       const res = await syncAttendance({ username, password });
+      if (activeOwner && activeOwner !== username) {
+        clearSnapshot();
+      }
+      activeOwner = username;
       credentials = { username, password };
       if (remember) {
+        savedCreds = { username, password };
         saveCredentials({ username, password });
       } else {
+        savedCreds = null;
         clearCredentials();
       }
       data = res;
-      saveSnapshot(res);
-      saveCachedCalendar(res.calendar);
+      saveSnapshot(res, username);
+      saveCachedCalendar(res.calendar, username);
       cachedCalendars = loadCachedCalendars();
       selectedYear = res.calendar.year;
       selectedMonth = res.calendar.month;
@@ -94,6 +105,9 @@
 
   async function handleSync(semester?: string) {
     if (!credentials) {
+      clearSnapshot();
+      cachedCalendars = {};
+      activeOwner = null;
       data = null;
       return;
     }
@@ -105,9 +119,10 @@
         password: credentials.password,
         semester
       });
+      activeOwner = credentials.username;
       data = res;
-      saveSnapshot(res);
-      saveCachedCalendar(res.calendar);
+      saveSnapshot(res, credentials.username);
+      saveCachedCalendar(res.calendar, credentials.username);
       cachedCalendars = loadCachedCalendars();
       selectedYear = res.calendar.year;
       selectedMonth = res.calendar.month;
@@ -124,7 +139,8 @@
     selectedMonth = month;
     if (!data || !credentials) return;
 
-    const key = monthKey(data.current_semester, year, month);
+    const owner = credentials.username;
+    const key = monthKey(data.current_semester, year, month, owner);
     if (cachedCalendars[key]) return;
 
     const inEtlabMonths = data.available_months.some((m) => Number(m.value) === month);
@@ -140,9 +156,12 @@
         month: String(month),
         year: String(year)
       });
-      saveCachedCalendar(grid);
+      saveCachedCalendar(grid, owner);
       cachedCalendars = loadCachedCalendars();
-    } catch {
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        error = err.message;
+      }
       // Fall back to timetable prediction if Etlab doesn't serve that month
     } finally {
       loadingMonth = false;
@@ -216,8 +235,14 @@
   }
 
   function handleLogout() {
+    clearCredentials();
     clearSnapshot();
+    savedCreds = null;
+    credentials = null;
+    activeOwner = null;
+    cachedCalendars = {};
     data = null;
+    error = null;
     resetSimulation();
   }
 </script>

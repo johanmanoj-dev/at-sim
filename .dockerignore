@@ -1,0 +1,12 @@
+.git
+.venv
+__pycache__
+*.pyc
+etlab_structure_dump.txt
+.env
+.env.*
+backend/target
+backend/bindings
+frontend/node_modules
+frontend/dist
+frontend/.svelte-kit

@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 etlab_structure_dump.txt
 .env
+.env.*
 
 backend/target/
 backend/bindings/

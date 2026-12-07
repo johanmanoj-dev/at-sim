@@ -5,6 +5,16 @@ services:
       dockerfile: Dockerfile
     container_name: at-sim
     restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    cpus: "1.0"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
     expose:
       - "3000"
     environment:

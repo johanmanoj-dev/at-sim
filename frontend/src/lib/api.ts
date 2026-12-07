@@ -1,5 +1,15 @@
 import type { CalendarGrid, CalendarRequest, SyncRequest, SyncResponse } from "./types";
 
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 async function postJson<TReq, TRes>(url: string, body: TReq): Promise<TRes> {
   const res = await fetch(url, {
     method: "POST",
@@ -15,7 +25,7 @@ async function postJson<TReq, TRes>(url: string, body: TReq): Promise<TRes> {
     } catch {
       // ignore non-JSON body
     }
-    throw new Error(message);
+    throw new ApiError(message, res.status);
   }
 
   return (await res.json()) as TRes;
